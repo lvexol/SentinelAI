@@ -151,7 +151,7 @@ function renderPatchDashboard() {
             const p = db.getPatch(a.patch_id)||{patch_name:'—'};
             const as= db.getAsset(a.asset_id)||{name:'—'};
             return `<tr>
-              <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.patch_name}</td>
+              <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.patch_name)}</td>
               <td>${as.name}</td>
               <td>${statusBadge(a.status)}</td>
             </tr>`;
@@ -365,11 +365,11 @@ function renderPatchRepo() {
           <tr>
             <td><span class="tag">${p.id}</span></td>
             <td style="max-width:240px;">
-              <div style="font-weight:500;color:var(--text-1);">${p.patch_name}</div>
-              <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${p.description.slice(0,70)}…</div>
+              <div style="font-weight:500;color:var(--text-1);">${esc(p.patch_name)}</div>
+              <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${esc(p.description.slice(0,70))}…</div>
             </td>
             <td><code style="color:var(--accent);font-size:12px;">${p.patch_version}</code></td>
-            <td>${p.vendor}</td>
+            <td>${esc(p.vendor)}</td>
             <td>${fmtDate(p.release_date)}</td>
             <td>${severityBadge(p.severity)}</td>
             <td>
@@ -423,12 +423,12 @@ function renderPatchAssignment() {
             return `<tr>
               <td><span class="tag">${a.id.split('_')[0]}</span></td>
               <td>
-                <div style="font-weight:500;color:var(--text-1);">${p.patch_name.slice(0,30)}…</div>
+                <div style="font-weight:500;color:var(--text-1);">${esc(p.patch_name.slice(0,30))}…</div>
                 <div>${severityBadge(p.severity)}</div>
               </td>
               <td><span class="dot dot-green"></span>${asset.name}</td>
               <td>${fmtDate(a.scheduled_date)}</td>
-              <td>${a.assigned_by}</td>
+              <td>${esc(a.assigned_by)}</td>
               <td>${statusBadge(a.status)}</td>
               <td>
                 <div style="display:flex;gap:6px;">
@@ -508,12 +508,12 @@ function renderMonitorTable(filterStatus) {
         const asset = db.getAsset(a.asset_id)||{name:'—'};
         return `<tr>
           <td><span class="tag">${a.id.split('_')[0]}</span></td>
-          <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.patch_name}</td>
+          <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(p.patch_name)}</td>
           <td>${asset.name}</td>
           <td>${severityBadge(p.severity)}</td>
           <td>${fmtDate(a.scheduled_date)}</td>
           <td>${statusBadge(a.status)}</td>
-          <td style="font-size:11px;color:var(--text-3);">${a.notes||'—'}</td>
+          <td style="font-size:11px;color:var(--text-3);">${esc(a.notes)||'—'}</td>
           <td>
             <select class="form-control" style="font-size:11px;padding:4px 8px;width:130px;"
               onchange="updateStatus('${a.id}',this.value)">
@@ -603,7 +603,7 @@ function renderMissingReport(missing) {
         <tr>
           <td><span class="dot dot-red"></span>${as.name}</td>
           <td>${as.type}</td>
-          <td>${p.patch_name}</td>
+          <td>${esc(p.patch_name)}</td>
           <td>${severityBadge(p.severity)}</td>
           <td>${fmtDate(p.release_date)}</td>
           <td><button class="btn btn-primary btn-sm" onclick="openAssignFor('${p.id}','${as.id}')">📌 Assign</button></td>
@@ -623,10 +623,10 @@ function renderSuccessReport(items) {
         const p=db.getPatch(a.patch_id)||{patch_name:'—',severity:'Low'};
         const as=db.getAsset(a.asset_id)||{name:'—'};
         return `<tr>
-          <td>${p.patch_name}</td><td>${as.name}</td>
+          <td>${esc(p.patch_name)}</td><td>${as.name}</td>
           <td>${severityBadge(p.severity)}</td>
           <td>${fmtDate(a.scheduled_date)}</td>
-          <td>${a.assigned_by}</td><td style="font-size:11px;color:var(--text-3);">${a.notes||'—'}</td>
+          <td>${esc(a.assigned_by)}</td><td style="font-size:11px;color:var(--text-3);">${esc(a.notes)||'—'}</td>
         </tr>`;
       }).join('')}
     </tbody></table></div>
@@ -643,10 +643,10 @@ function renderFailedReport(items) {
         const p=db.getPatch(a.patch_id)||{patch_name:'—',severity:'Low'};
         const as=db.getAsset(a.asset_id)||{name:'—'};
         return `<tr>
-          <td>${p.patch_name}</td><td>${as.name}</td>
+          <td>${esc(p.patch_name)}</td><td>${as.name}</td>
           <td>${severityBadge(p.severity)}</td>
           <td>${fmtDate(a.scheduled_date)}</td>
-          <td style="font-size:11px;color:var(--red);">${a.notes||'No details'}</td>
+          <td style="font-size:11px;color:var(--red);">${esc(a.notes)||'No details'}</td>
           <td><button class="btn btn-success btn-sm" onclick="updateStatus('${a.id}','Pending');showPatchPage('monitor')">♻️ Retry</button></td>
         </tr>`;
       }).join('')}
@@ -752,7 +752,7 @@ function openAddPatch(patch={}) {
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">Patch Name *</label>
-        <input id="f_name" class="form-control" value="${patch.patch_name||''}" placeholder="e.g. Windows Kernel Update"/>
+        <input id="f_name" class="form-control" value="${esc(patch.patch_name)}" placeholder="e.g. Windows Kernel Update"/>
       </div>
       <div class="form-group">
         <label class="form-label">Version *</label>
@@ -762,7 +762,7 @@ function openAddPatch(patch={}) {
     <div class="form-row">
       <div class="form-group">
         <label class="form-label">Vendor *</label>
-        <input id="f_vendor" class="form-control" value="${patch.vendor||''}" placeholder="Microsoft"/>
+        <input id="f_vendor" class="form-control" value="${esc(patch.vendor)}" placeholder="Microsoft"/>
       </div>
       <div class="form-group">
         <label class="form-label">Release Date *</label>
@@ -777,7 +777,7 @@ function openAddPatch(patch={}) {
     </div>
     <div class="form-group">
       <label class="form-label">Description</label>
-      <textarea id="f_desc" class="form-control">${patch.description||''}</textarea>
+      <textarea id="f_desc" class="form-control">${esc(patch.description)}</textarea>
     </div>`;
   const footer = `
     <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
@@ -823,7 +823,7 @@ function openAssign(patchId) {
     <div class="form-group">
       <label class="form-label">Patch *</label>
       <select id="a_patch" class="form-control">
-        ${patches.map(p=>`<option value="${p.id}" ${p.id===patchId?'selected':''}>${p.patch_name} (${p.severity})</option>`).join('')}
+        ${patches.map(p=>`<option value="${p.id}" ${p.id===patchId?'selected':''}>${esc(p.patch_name)} (${p.severity})</option>`).join('')}
       </select>
     </div>
     <div class="form-group">
@@ -870,7 +870,7 @@ function openEditAssignment(id) {
     <div class="form-group">
       <label class="form-label">Patch</label>
       <select id="a_patch" class="form-control">
-        ${patches.map(p=>`<option value="${p.id}" ${p.id===a.patch_id?'selected':''}>${p.patch_name}</option>`).join('')}
+        ${patches.map(p=>`<option value="${p.id}" ${p.id===a.patch_id?'selected':''}>${esc(p.patch_name)}</option>`).join('')}
       </select>
     </div>
     <div class="form-group">
@@ -893,11 +893,11 @@ function openEditAssignment(id) {
     </div>
     <div class="form-group">
       <label class="form-label">Assigned By</label>
-      <input id="a_by" class="form-control" value="${a.assigned_by}"/>
+      <input id="a_by" class="form-control" value="${esc(a.assigned_by)}"/>
     </div>
     <div class="form-group">
       <label class="form-label">Notes</label>
-      <textarea id="a_notes" class="form-control">${a.notes||''}</textarea>
+      <textarea id="a_notes" class="form-control">${esc(a.notes)||''}</textarea>
     </div>`;
   const footer = `
     <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
@@ -939,7 +939,7 @@ function openBulkAssign() {
     <div class="form-group">
       <label class="form-label">Patch *</label>
       <select id="b_patch" class="form-control">
-        ${patches.map(p=>`<option value="${p.id}">${p.patch_name} (${p.severity})</option>`).join('')}
+        ${patches.map(p=>`<option value="${p.id}">${esc(p.patch_name)} (${p.severity})</option>`).join('')}
       </select>
     </div>
     <div class="form-group">

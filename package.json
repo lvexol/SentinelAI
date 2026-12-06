@@ -1,0 +1,12 @@
+{
+  "name": "sentinel-ai",
+  "version": "2.1.0",
+  "description": "AI-assisted SIEM / SOC dashboard demo (client-side)",
+  "license": "MPL-2.0",
+  "scripts": {
+    "test": "node --test",
+    "smoke": "node tests/smoke.js",
+    "start": "python3 -m http.server 8080"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -4,7 +4,6 @@
 
 const AUTH_TOKEN_KEY  = 'sentinel_auth_token';
 const SESSION_DURATION = 30 * 60 * 1000; // 30 min
-const AUTH_SECRET      = 'SentinelAI_JWT_2024_XK9#SecretKey';
 
 /* ── RBAC Permission Matrix ── */
 const PERMISSIONS = {
@@ -19,13 +18,51 @@ const ROLE_META = {
   viewer:  { label:'🔵 Read-Only',     color:'var(--blue)',   badge:'viewer-badge'  },
 };
 
-/* ── Crypto Helpers ── */
-function _hash(str) {
-  let h = 5381;
-  for (let i = 0; i < str.length; i++) {
-    h = Math.imul(31, h) + str.charCodeAt(i) | 0;
-  }
-  return (h >>> 0).toString(36).padStart(7,'0');
+/* ── Crypto Helpers (Web Crypto: PBKDF2, HMAC-SHA256) ── */
+const _enc = new TextEncoder();
+const PBKDF2_ITERATIONS = 100000;
+const SECRET_KEY = 'sentinel_session_secret';
+
+function _subtle() {
+  const c = globalThis.crypto;
+  if (!c || !c.subtle) throw new Error('Web Crypto unavailable — serve over https:// or http://localhost');
+  return c.subtle;
+}
+
+function _toHex(buf) {
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function _randomHex(bytes = 16) {
+  return _toHex(globalThis.crypto.getRandomValues(new Uint8Array(bytes)));
+}
+
+/* Salted, slow password hash. */
+async function _hashPassword(password, salt) {
+  const key  = await _subtle().importKey('raw', _enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await _subtle().deriveBits(
+    { name:'PBKDF2', hash:'SHA-256', salt:_enc.encode(salt), iterations:PBKDF2_ITERATIONS }, key, 256);
+  return _toHex(bits);
+}
+
+/* Per-session signing secret: random, never in source, gone when the tab closes. */
+function _getSecret() {
+  let s = sessionStorage.getItem(SECRET_KEY);
+  if (!s) { s = _randomHex(32); sessionStorage.setItem(SECRET_KEY, s); }
+  return s;
+}
+
+async function _hmac(message) {
+  const key = await _subtle().importKey('raw', _enc.encode(_getSecret()),
+    { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
+  return _toHex(await _subtle().sign('HMAC', key, _enc.encode(message)));
+}
+
+function _timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 
 function _b64e(obj) {
@@ -37,8 +74,8 @@ function _b64d(str) {
   catch(e) { return JSON.parse(atob(str)); }
 }
 
-/* ── JWT ── */
-function _createJWT(user) {
+/* ── JWT (HS256) ── */
+async function _createJWT(user) {
   const header  = _b64e({ alg:'HS256', typ:'JWT' });
   const payload = _b64e({
     sub:      user.id,
@@ -50,21 +87,26 @@ function _createJWT(user) {
     iat:      Date.now(),
     exp:      Date.now() + SESSION_DURATION,
   });
-  const sig = _hash(header + '.' + payload + AUTH_SECRET);
+  const sig = await _hmac(header + '.' + payload);
   return `${header}.${payload}.${sig}`;
 }
 
-function _verifyJWT(token) {
+async function _verifyJWT(token) {
   if (!token) return null;
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
     const [header, payload, sig] = parts;
-    if (_hash(header + '.' + payload + AUTH_SECRET) !== sig) return null;
+    if (!_timingSafeEqual(await _hmac(header + '.' + payload), sig)) return null;
     const data = _b64d(payload);
-    if (data.exp < Date.now()) return null;
+    if (!(data.exp > Date.now())) return null;
     return data;
   } catch(e) { return null; }
+}
+
+/* Decode without verifying — only for the countdown display. */
+function _peekExp(token) {
+  try { return _b64d(token.split('.')[1]).exp; } catch(e) { return 0; }
 }
 
 /* ── Auth Module ── */
@@ -74,19 +116,31 @@ const auth = {
   _timerEl:    null,
   _countdownId:null,
 
+  /* Replace seed plaintext passwords with salted hashes (once). */
+  async _migrateUsers() {
+    for (const u of db.getUsers()) {
+      if (u.password === undefined) continue;
+      const salt = _randomHex(16);
+      db.updateUser(u.id, { salt, passHash: await _hashPassword(u.password, salt), password: undefined });
+    }
+  },
+
   /* Boot – called on DOMContentLoaded */
-  init() {
+  async init() {
+    await this._migrateUsers();
     const token = sessionStorage.getItem(AUTH_TOKEN_KEY);
-    this.currentUser = _verifyJWT(token);
+    this.currentUser = await _verifyJWT(token);
+    if (this.currentUser) this._startSessionTimer();
     return !!this.currentUser;
   },
 
-  login(username, password) {
-    const users = db.getUsers();
-    const user  = users.find(u => u.username === username);
+  async login(username, password) {
+    await this._migrateUsers();
+    const user = db.getUsers().find(u => u.username === username);
     if (!user) return { ok:false, error:'Invalid credentials. Please try again.' };
     if (user.locked) return { ok:false, error:'Account locked after too many failed attempts.' };
-    if (user.password !== password) {
+    const hash = await _hashPassword(password, user.salt);
+    if (!_timingSafeEqual(hash, user.passHash)) {
       const fa = (user.failedAttempts || 0) + 1;
       const locked = fa >= 5;
       db.updateUser(user.id, { failedAttempts: fa, locked });
@@ -95,9 +149,9 @@ const auth = {
         : `Invalid credentials (${5 - fa} attempt${5-fa===1?'':'s'} remaining)` };
     }
     db.updateUser(user.id, { failedAttempts:0, locked:false, lastLogin: new Date().toISOString() });
-    const token = _createJWT(user);
+    const token = await _createJWT(user);
     sessionStorage.setItem(AUTH_TOKEN_KEY, token);
-    this.currentUser = _verifyJWT(token);
+    this.currentUser = await _verifyJWT(token);
     this._startSessionTimer();
     return { ok:true, user: this.currentUser };
   },
@@ -134,9 +188,9 @@ const auth = {
     this._countdownId = setInterval(() => {
       const token = sessionStorage.getItem(AUTH_TOKEN_KEY);
       if (!token) { clearInterval(this._countdownId); return; }
-      const data = _verifyJWT(token);
-      if (!data)  { clearInterval(this._countdownId); return; }
-      const rem  = Math.max(0, data.exp - Date.now());
+      const exp  = _peekExp(token);
+      if (!exp)   { clearInterval(this._countdownId); return; }
+      const rem  = Math.max(0, exp - Date.now());
       const mins = Math.floor(rem / 60000);
       const secs = Math.floor((rem % 60000) / 1000);
       const el   = document.getElementById('sessionTimer');
@@ -238,7 +292,7 @@ function showLoginScreen() {
     </div>
 
     <div class="login-footer">
-      <span>🔒 Secured with JWT + AES-256 Encryption</span>
+      <span>🔒 JWT (HMAC-SHA256) · PBKDF2 password hashing</span>
       <span>v2.0 — Sentinel AI SOC Platform</span>
     </div>
   </div>
@@ -268,8 +322,10 @@ function doLogin() {
   }
   btn.disabled = true;
   btn.innerHTML = '<span class="login-spin">⟳</span> Authenticating…';
-  setTimeout(() => {
-    const result = auth.login(u, p);
+  setTimeout(async () => {
+    let result;
+    try { result = await auth.login(u, p); }
+    catch(e) { result = { ok:false, error: e.message }; }
     if (result.ok) {
       err.style.display = 'none';
       document.getElementById('loginScreen').style.display = 'none';

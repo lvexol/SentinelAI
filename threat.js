@@ -332,7 +332,7 @@ function lookupIOC() {
     <span style="font-size:22px;">${verdict.icon}</span>
     <div>
       <div style="font-size:14px;font-weight:700;color:${verdict.color};">${verdict.label}</div>
-      <code style="font-size:11px;color:var(--text-2);">${ioc}</code>
+      <code style="font-size:11px;color:var(--text-2);">${esc(ioc)}</code>
     </div>
     <div style="margin-left:auto;text-align:right;">
       <div style="font-size:11px;color:var(--text-3);">Threat Score</div>
@@ -494,7 +494,7 @@ function renderMitreAttack() {
             const textColor = tc.hits > 0 ? '#fff' : 'var(--text-3)';
             return `
             <div class="attack-tech" style="background:${bg};color:${textColor};"
-              onclick="showTechniqueDetail('${tc.id}','${tc.name.replace(/'/g,'\\'')}',${tc.hits},'${t.tactic}','${t.id}')"
+              onclick="showTechniqueDetail('${tc.id}','${tc.name.replace(/'/g,"\\'")}',${tc.hits},'${t.tactic}','${t.id}')"
               title="${tc.id}: ${tc.name} (${tc.hits} hits)">
               <div style="font-size:8.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tc.name}</div>
               <div style="font-size:8px;opacity:.7;font-family:monospace;">${tc.id}</div>

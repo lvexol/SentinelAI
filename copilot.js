@@ -187,7 +187,7 @@ function renderAlertFeed(alerts, selectedId, filter) {
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
       <div style="flex:1;min-width:0;">
         <div style="font-weight:600;font-size:12px;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"
-          title="${al.title}">${statIcon[al.status]||'⚪'} ${al.title}</div>
+          title="${esc(al.title)}">${statIcon[al.status]||'⚪'} ${esc(al.title)}</div>
         <div style="font-size:10px;color:var(--text-3);margin-top:2px;">${al.asset} · ${timeAgo(al.timestamp)}</div>
         <div style="font-size:10px;color:var(--text-3);margin-top:1px;font-family:monospace;">${al.technique} · ${al.tactic}</div>
       </div>
@@ -230,7 +230,7 @@ function selectCopilotAlert(id) {
 <div class="panel fade-in">
   <div class="panel-header" style="background:linear-gradient(90deg,rgba(91,120,245,.08),transparent);">
     <div>
-      <div style="font-size:14px;font-weight:700;color:var(--text-1);">${narr.icon} ${alert.title}</div>
+      <div style="font-size:14px;font-weight:700;color:var(--text-1);">${narr.icon} ${esc(alert.title)}</div>
       <div style="font-size:11px;color:var(--text-3);margin-top:2px;">${alert.asset} · ${alert.technique} · ${timeAgo(alert.timestamp)}</div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;">
@@ -343,7 +343,7 @@ function selectCopilotAlert(id) {
         ${auth.canDo('automated_response') ? `<button class="btn btn-ghost btn-sm" onclick="runPlaybook('${alert.id}')">🤖 Run Playbook</button>` : ''}
         <button class="btn btn-danger btn-sm" onclick="markFalsePositive('${alert.id}')">🚫 False Positive</button>
       </div>
-      ${alert.notes ? `<div style="margin-top:10px;font-size:12px;color:var(--text-2);padding:8px 12px;background:var(--bg-hover);border-radius:6px;">📝 ${alert.notes}</div>` : ''}
+      ${alert.notes ? `<div style="margin-top:10px;font-size:12px;color:var(--text-2);padding:8px 12px;background:var(--bg-hover);border-radius:6px;">📝 ${esc(alert.notes)}</div>` : ''}
     </div>` : ''}
 
   </div>
@@ -373,10 +373,7 @@ function runPlaybook(alertId) {
   const playbooks = db.getPlaybooks().filter(pb => pb.enabled);
   let matched = 0;
   playbooks.forEach(pb => {
-    // Simple trigger evaluation
-    if (pb.trigger.includes(`severity=${alert.severity}`) ||
-        pb.trigger.includes(`technique=${alert.technique}`) ||
-        pb.trigger.includes(`tactic=${alert.tactic}`)) {
+    if (evaluateTrigger(pb.trigger, alert)) {
       matched++;
       toast(`▶️ Playbook "${pb.name}" triggered — ${pb.actions.join(', ')}`);
     }

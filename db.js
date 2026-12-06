@@ -8,6 +8,18 @@ const DB_KEY      = 'sentinel_pm';
 const USERS_KEY   = 'sentinel_users';
 const THREATS_KEY = 'sentinel_threats';
 const ALERTS_KEY  = 'sentinel_alerts';
+const PLAYBOOKS_KEY = 'sentinel_playbooks';
+
+/* Collision-free id: prefix + time + random (length-based ids collided after deletes). */
+function uid(prefix) {
+  return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+/* Escape untrusted text before it goes into an innerHTML template. */
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
 
 /* ─────────────────────────────────────────────
    SEED DATA
@@ -146,6 +158,34 @@ function loadAlerts() {
 function saveAlerts(a) { localStorage.setItem(ALERTS_KEY, JSON.stringify(a)); }
 
 /* ─────────────────────────────────────────────
+   PLAYBOOKS STORE (enabled flags persist)
+   ───────────────────────────────────────────── */
+function loadPlaybooks() {
+  try {
+    const raw = localStorage.getItem(PLAYBOOKS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return JSON.parse(JSON.stringify(SEED_PLAYBOOKS));
+}
+function savePlaybooks(p) { localStorage.setItem(PLAYBOOKS_KEY, JSON.stringify(p)); }
+
+/* Evaluate a trigger such as "severity=Critical,status=Open,age>300000"
+   against an alert. Every clause must hold (AND). Supports =, >, <. */
+function evaluateTrigger(trigger, alert, nowTs = Date.now()) {
+  return trigger.split(',').every(clause => {
+    const m = clause.trim().match(/^([A-Za-z]+)\s*(=|>|<)\s*(.+)$/);
+    if (!m) return false;
+    const [, field, op, expected] = m;
+    const actual = field === 'age' ? nowTs - alert.timestamp : alert[field];
+    if (actual === undefined || actual === null) return false;
+    if (op === '=') return String(actual) === expected;
+    const a = Number(actual), e = Number(expected);
+    if (Number.isNaN(a) || Number.isNaN(e)) return false;
+    return op === '>' ? a > e : a < e;
+  });
+}
+
+/* ─────────────────────────────────────────────
    GLOBAL DB FACADE
    ───────────────────────────────────────────── */
 const db = {
@@ -153,7 +193,7 @@ const db = {
   getPatches:  ()    => DB.patches,
   getPatch:    (id)  => DB.patches.find(p => p.id === id),
   addPatch(p) {
-    p.id = 'P' + String(DB.patches.length + 1).padStart(3,'0') + '_' + Date.now().toString(36);
+    p.id = uid('P');
     DB.patches.push(p); saveDB(DB); return p;
   },
   updatePatch(id, data) {
@@ -174,13 +214,13 @@ const db = {
   getAssignments: ()    => DB.assignments,
   getAssignment:  (id)  => DB.assignments.find(a => a.id === id),
   addAssignment(a) {
-    a.id = 'ASN' + String(DB.assignments.length + 1).padStart(3,'0') + '_' + Date.now().toString(36);
+    a.id = uid('ASN');
     DB.assignments.push(a); saveDB(DB); return a;
   },
   addBulkAssignments(patch_id, asset_ids, scheduled_date, assigned_by) {
     const added = [];
     asset_ids.forEach(aid => {
-      const a = { id:'ASN'+String(DB.assignments.length+added.length+1).padStart(3,'0')+'_'+Date.now().toString(36),
+      const a = { id: uid('ASN'),
         patch_id, asset_id: aid, scheduled_date, status:'Pending', assigned_by, notes:'' };
       DB.assignments.push(a); added.push(a);
     });
@@ -221,7 +261,7 @@ const db = {
   getThreat:   (id)  => loadThreats().find(t => t.id === id),
   addThreat(t) {
     const threats = loadThreats();
-    t.id = 'T' + String(threats.length + 1).padStart(3,'0') + '_' + Date.now().toString(36);
+    t.id = uid('T');
     threats.push(t); saveThreats(threats); return t;
   },
 
@@ -230,7 +270,7 @@ const db = {
   getAlert:   (id)  => loadAlerts().find(a => a.id === id),
   addAlert(a) {
     const alerts = loadAlerts();
-    a.id = 'AL' + String(alerts.length + 1).padStart(3,'0') + '_' + Date.now().toString(36);
+    a.id = uid('AL');
     a.timestamp = Date.now();
     alerts.unshift(a); saveAlerts(alerts); return a;
   },
@@ -256,11 +296,12 @@ const db = {
   },
 
   /* ── Playbooks ── */
-  getPlaybooks:    ()    => SEED_PLAYBOOKS,
-  getPlaybook:     (id)  => SEED_PLAYBOOKS.find(p => p.id === id),
+  getPlaybooks:    ()    => loadPlaybooks(),
+  getPlaybook:     (id)  => loadPlaybooks().find(p => p.id === id),
   togglePlaybook(id) {
-    const pb = SEED_PLAYBOOKS.find(p => p.id === id);
-    if (pb) pb.enabled = !pb.enabled;
+    const pbs = loadPlaybooks();
+    const pb = pbs.find(p => p.id === id);
+    if (pb) { pb.enabled = !pb.enabled; savePlaybooks(pbs); }
   },
 
   /* ── Risk Scoring ── */

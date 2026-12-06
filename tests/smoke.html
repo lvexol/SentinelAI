@@ -1,0 +1,33 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="../style.css"></head>
+<body>
+<aside class="sidebar" id="sidebar" style="display:none"><div class="user-avatar"></div><div class="user-name"></div><div class="user-role"></div><div class="sidebar-footer"></div></aside>
+<main id="mainContent" style="display:none"></main>
+<pre id="result">RUNNING</pre>
+<script>window.addEventListener('error', e => (window.__errs = window.__errs || []).push(e.message));</script>
+<script src="../db.js"></script><script src="../auth.js"></script><script src="../ml.js"></script>
+<script src="../copilot.js"></script><script src="../threat.js"></script><script src="../patch.js"></script><script src="../app.js"></script>
+<script>
+(async () => {
+  const out = [], errs = window.__errs = window.__errs || [];
+  try {
+    await auth.init();
+    const r = await auth.login('admin', 'Admin@123');
+    out.push('login=' + r.ok);
+    for (const p of ['dashboard','copilot','threat','mitre','patch','reports']) {
+      try { showPage(p); out.push(p + '=' + (document.getElementById('mainContent').innerHTML.length > 500 ? 'ok' : 'EMPTY')); }
+      catch (e) { out.push(p + '=THROW ' + e.message); }
+    }
+    for (const sub of ['repo','assign','monitor']) {
+      try { showPatchPage(sub); out.push('patch.' + sub + '=ok'); } catch (e) { out.push('patch.' + sub + '=THROW ' + e.message); }
+    }
+    showPage('copilot'); selectCopilotAlert('AL005'); out.push('select=' + (document.getElementById('copilotDetail').innerHTML.includes('Composite') ? 'ok' : 'EMPTY'));
+    // XSS: stored payload must render inert
+    db.addPatch({patch_name:'<img src=x onerror="window.__xss=1">',patch_version:'1',vendor:'v',release_date:'2024-01-01',severity:'Low',description:'d'});
+    showPage('patch'); showPatchPage('repo');
+    await new Promise(r => setTimeout(r, 300));
+    out.push('xss=' + (window.__xss ? 'VULNERABLE' : 'safe'));
+  } catch (e) { out.push('FATAL ' + e.message); }
+  out.push('errors=' + errs.length + (errs.length ? ' ' + errs.join('|') : ''));
+  document.getElementById('result').textContent = 'RESULT ' + out.join(' ; ');
+})();
+</script></body></html>

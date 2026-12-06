@@ -253,3 +253,36 @@ const mlEngine = {
     ];
   },
 };
+
+/* ═══════════════════════════════════════════
+   LOG DETECTION – deterministic, rule + IOC
+   Scores a raw log line against the IOC
+   database. No randomness: same line, same result.
+═══════════════════════════════════════════ */
+mlEngine.detectLog = function (line) {
+  const text = String(line ?? '');
+  const findings = [];
+
+  IOC_DB.patterns.forEach(p => {
+    if (p.regex.test(text)) {
+      findings.push({ type:'pattern', label:p.label, technique:p.technique, score:p.score });
+    }
+  });
+
+  const lower = text.toLowerCase();
+  (text.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) || []).forEach(ip => {
+    if (IOC_DB.ips.includes(ip)) findings.push({ type:'ip', label:`Known malicious IP ${ip}`, technique:'T1071', score:90 });
+  });
+  IOC_DB.domains.forEach(d => {
+    if (lower.includes(d)) findings.push({ type:'domain', label:`Known malicious domain ${d}`, technique:'T1071.001', score:88 });
+  });
+  (text.match(/\b[a-f0-9]{32}\b/gi) || []).forEach(h => {
+    if (IOC_DB.hashes.includes(h.toLowerCase())) findings.push({ type:'hash', label:'Known malicious file hash', technique:'T1204', score:95 });
+  });
+
+  const top = findings.reduce((m, f) => Math.max(m, f.score), 0);
+  // Corroboration: each extra independent finding adds confidence, capped at 100.
+  const score = Math.min(100, top + Math.max(0, findings.length - 1) * 3);
+  const level = score >= 85 ? 'CRITICAL' : score >= 70 ? 'HIGH' : score >= 50 ? 'MEDIUM' : score > 0 ? 'LOW' : 'NONE';
+  return { score, level, findings, techniques:[...new Set(findings.map(f => f.technique))] };
+};

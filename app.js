@@ -352,12 +352,9 @@ function _drawRiskGauge(canvas, score, color) {
 /* ── Bootstrap ── */
 window.addEventListener('DOMContentLoaded', () => {
   if (typeof auth !== 'undefined') {
-    const isAuthed = auth.init();
-    if (isAuthed) {
-      _bootApp();
-    } else {
-      showLoginScreen();
-    }
+    auth.init()
+      .then(isAuthed => isAuthed ? _bootApp() : showLoginScreen())
+      .catch(() => showLoginScreen());
   } else {
     showPage('patch');
   }
