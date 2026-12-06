@@ -2,7 +2,31 @@
 
 SentinelAI is an AI-assisted Security Information and Event Management (SIEM) dashboard that helps SOC analysts triage alerts, understand attacks, track threat intelligence and manage patching. It runs entirely in the browser: plain HTML, CSS and JavaScript, with no build step and no backend.
 
+![SOC dashboard](docs/screenshots/02-dashboard.png)
+
 > **Status: working prototype / learning project.** The detection "models" are deterministic rules and statistics over seeded demo data, not trained ML, and data lives in `localStorage`. See [Limitations](#limitations) and [docs/RESEARCH.md](docs/RESEARCH.md) before using any of it for real monitoring.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Login](docs/screenshots/01-login.png)<br>**Login** with demo roles | ![AI Copilot](docs/screenshots/03-copilot.png)<br>**AI Copilot** alert analysis and kill-chain stage |
+| ![Threat intel](docs/screenshots/04-threat-intel.png)<br>**Threat Intelligence** IOC lookup | ![MITRE ATT&CK](docs/screenshots/05-mitre-attack.png)<br>**MITRE ATT&CK** matrix heat map |
+| ![Patch dashboard](docs/screenshots/06-patch-dashboard.png)<br>**Patch Management** dashboard | ![Patch monitoring](docs/screenshots/07-patch-monitoring.png)<br>**Deployment monitoring** |
+
+## By the numbers
+
+| | |
+|---|---|
+| Application code | ~3,350 lines of JavaScript across 7 modules, plus CSS and one HTML shell |
+| Dependencies | 0 (no framework, no build step, no `node_modules`) |
+| ATT&CK coverage view | 13 tactics, 90 techniques |
+| Demo dataset | 12 alerts, 10 patches, 7 assets, 10 deployments, 8 threat indicators, 5 response playbooks |
+| Detection rules | 8 command patterns (each mapped to a MITRE technique) plus IOC IP, domain and hash lists |
+| Ensemble on the demo alerts | 8 Critical, 3 High, 1 Medium; organisation risk score 53 (High) |
+| Roles | 3 (admin, analyst, viewer), 11 permissions |
+| Tests | 39 unit tests (~370 lines) in about 2 seconds, plus a headless-Chrome smoke test covering 9 views |
+| Security issues fixed in v2.1 | 8 (see below) |
 
 ## Features
 
@@ -82,10 +106,6 @@ The unit tests load the real source files into a sandbox with stubbed storage, s
 3. Real threat-feed integrations (AbuseIPDB, OTX, VirusTotal) with caching and rate limits.
 4. Evaluate the detectors on labelled data (e.g. CIC-IDS2017, LANL) and report real precision/recall.
 5. LLM investigation assistant and SOAR actions behind human approval.
-
-## Author
-
-Kishore S — Cybersecurity Enthusiast | SOC Analyst Aspirant
 
 ## License
 
